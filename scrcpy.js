@@ -1541,7 +1541,7 @@ export class ScrcpyChannel extends EventEmitter {
       await this._runCommand([
         ...this._adbBaseArgs(),
         'shell',
-        "pkill -9 -f 'dsh-mobile-use-scrcpy-server.jar' 2>/dev/null; echo ok",
+        "pkill -9 -f 'dsh-mobile-use-scrcpy-serve[r].jar' 2>/dev/null; echo ok",
       ], { timeoutMs: 2000 })
     } catch {
       /* 清不掉就照旧起，别为了收尾把启动搞坏 */
@@ -1551,7 +1551,8 @@ export class ScrcpyChannel extends EventEmitter {
   _killDeviceServer() {
     const hex = (this._scid >>> 0).toString(16).padStart(8, '0')
     const tag = `scid=${hex}`
-    const script = `pkill -9 -f '${tag}' 2>/dev/null; ps -A -o PID,ARGS 2>/dev/null | grep -F '${tag}' | grep -v grep | awk '{print $1}' | while read r; do kill -9 "$r" 2>/dev/null; done; echo ok`
+    /* 先按 PID 列表收，跳过 $$（这条 sh -c 的命令行里也含 tag，pkill 会把自己一起杀掉）。 */
+    const script = `for r in $(ps -A -o PID,ARGS 2>/dev/null | grep -F '${tag}' | grep -v grep | awk '{print $1}'); do [ "$r" = "$$" ] || kill -9 "$r" 2>/dev/null; done; echo ok`
     this._guard('kill device server', () => {
       void this._runCommand([...this._adbBaseArgs(), 'shell', script], { timeoutMs: 3000 })
     })

@@ -1019,7 +1019,9 @@ export class LiveStream {
     const peerHost = typeof globalThis.__dshAdbPeerHostPid === 'function' ? String(globalThis.__dshAdbPeerHostPid() ?? '') : ''
     if (!recorderAlive && peerHost === '' && process.env.ADBM_STREAM_SWEEP !== '0') {
       const tag = this.serial.replace(/[^\w.-]/g, '_')
-      const sweep = `pkill -f 'dsh-mobile-use-stream-${tag}-' 2>/dev/null; pkill -f 'dsh-mobile-use-rec-${tag}-' 2>/dev/null; echo ok`
+      /* 按 PID 收、跳过 $$：这条 sh -c 的命令行里也含 marker，pkill -f 会连它自己一起杀掉。 */
+      const killTag = (marker) => `for r in $(ps -A -o PID,ARGS 2>/dev/null | grep -F '${marker}' | grep -v grep | awk '{print $1}'); do [ "$r" = "$$" ] || kill -9 "$r" 2>/dev/null; done; `
+      const sweep = killTag(`dsh-mobile-use-stream-${tag}-`) + killTag(`dsh-mobile-use-rec-${tag}-`) + 'echo ok'
       try {
         execFileSync(this.adbPath, ['-s', this.serial, 'shell', sweep], { timeout: 4000, stdio: 'ignore' })
       } catch (error) {
@@ -1942,6 +1944,10 @@ export class LiveStream {
       /* closeJpeg 只管自己这只子进程；注册表里换代残留的同类进程也要一起收，否则停了流还留着
          一个空转的 ffmpeg（实测过 6 分钟烧 39 秒 CPU）。这里没有当前子进程，表里剩下的都是遗留。 */
       this.guard('stop-stray-jpeg', () => LiveStream.strayJpeg(this.serial))
+      /* 注册表按 serial 分桶，流收掉以后桶里只剩空 Set 或后代残留：删掉，别按设备越积越多。 */
+      this.guard('stop-jpeg-registry', () => {
+        if (globalThis.__dshAdbJpeg instanceof Map) globalThis.__dshAdbJpeg.delete(this.serial)
+      })
       /* TS 重封器同理：换代以后对象没了、进程还在，就是白烧 CPU 的一只空转 ffmpeg。 */
       LIVE_STREAMS.delete(this)
       this.guard('stop-stray-kids', () => LiveStream.strayKids(this.serial))

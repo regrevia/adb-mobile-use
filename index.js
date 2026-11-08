@@ -23,7 +23,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { setupMirror, frameSize as jpegSize, fastInput } from './mirror.js?v=264'
+import { setupMirror, frameSize as jpegSize, fastInput } from './mirror.js?v=265'
 
 /** 工具层内部自检用：镜像实例在 apply 之后才有。 */
 let mirrorRef = null
@@ -4350,8 +4350,15 @@ async function reclaimDeviceLeftovers() {
     if (busy.has(name)) continue
     try {
       /* 进程之外还要清掉隔夜留下的 pid 文件：老版本用 dsh-mobile-use-rec- 前缀，
-         新版用 dsh-mobile-use-stream-，一天前的都可以删，否则 /data/local/tmp 只涨不降。 */
-      const done = await sh(name, "pkill -9 -f 'dsh-mobile-use-scrcpy-server.jar' 2>/dev/null; pkill -9 -f 'dsh-mobile-use-stream-' 2>/dev/null; find /data/local/tmp -maxdepth 1 -name 'dsh-mobile-use-*' -mtime +1 -delete 2>/dev/null; echo ok", 6000)
+         新版用 dsh-mobile-use-stream-，一天前的都可以删，否则 /data/local/tmp 只涨不降。
+         上一代宿主崩掉时设备上的 u2 常驻服务也会留下来（实测占 100MB 内存、一整天不退），
+         这里一并收；下次读界面时 ensureU2On 会自己重新拉起。ADBM_U2_SWEEP=0 可关。 */
+      const u2Sweep = process.env.ADBM_U2_SWEEP === '0'
+        ? ''
+        /* 模式里插 []：pkill -f 按整条命令行匹配，写死名字会连自己这条 sh -c 一起杀掉（137），
+           后面的 echo ok 永远执行不到。 */
+        : "; pkill -9 -f 'com[.]github[.]uiautomator' 2>/dev/null; pkill -9 -f 'com[.]wetest[.]uia[2][.]Main' 2>/dev/null"
+      const done = await sh(name, "pkill -9 -f 'dsh-mobile-use-scrcpy-serve[r].jar' 2>/dev/null; pkill -9 -f 'dsh-mobile-use-strea[m]-' 2>/dev/null; find /data/local/tmp -maxdepth 1 -name 'dsh-mobile-use-*' -mtime +1 -delete 2>/dev/null" + u2Sweep + "; echo ok", 6000)
       if (done.ok) cleaned.push(name)
     } catch { /* 单台清不掉不影响别的设备 */ }
   }

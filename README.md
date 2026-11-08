@@ -183,6 +183,13 @@ node selftest.mjs --serial emulator-5554
 
 ### 更新日志
 
+### 1.4.39（设备端清场不再杀掉自己）
+
+- 设备端清场一直有条隐蔽的自杀路径：`pkill -9 -f 'dsh-mobile-use-scrcpy-server.jar'` 是按**整条命令行**匹配的，而这条命令本身就跑在一条含同样字样的 `sh -c` 里 —— pkill 先把宿主这条 shell 一起杀了（实测退出码 137），后面的 `echo ok` 永远执行不到，清场永远是「失败」。现在四处清场（启动扫 scrcpy jar / 启动扫 u2 服务 / 开录前扫残留 recorder / 设备端进程收尾）都改成插 `[]` 的模式或按 PID 列表收并跳过 `$$`，`test/sweep.test.mjs` 静态守住这几处不许再写裸名字。
+- 上一代宿主崩掉时设备上的 uiautomator2 常驻服务会一直留着（实测一只 `com.github.uiautomator` 占 106 MB 内存、一整天不退）。启动清场现在一并收掉它，下次读界面时 `ensureU2On` 自己重新拉起；`ADBM_U2_SWEEP=0` 可关。
+- JPEG 桥接注册表 `__dshAdbJpeg` 按 serial 分桶，流收掉后只删 child 不删桶，长跑按设备数只增不减。`stop()` 现在把整桶删掉。
+- 新增 `test/sweep.test.mjs`（16 项）：三份宿主文件里不许出现会被自己匹配到的裸清场名字，必须按 PID 收并跳过 `$$`。
+
 ### 1.4.38（死掉的 JPEG 桥接会自己重建）
 
 - `enableJpeg()` 以前只看 `jpegChild !== null` 就当作解码器还在跑。子进程被 `kill -9` 时 `exit` 事件偶尔晚到（stdio 已断、exit 还没派发），这一支就永远短路返回 `true`：桥接再也起不来，只能重启整个宿主。
