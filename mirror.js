@@ -1017,19 +1017,26 @@ export class Mirror {
 
   /**
    * 精确杀自己这一次录屏：pid 取自启动时写下的设备端文件，并核对进程名还是 screenrecord。
-   * pid 拿不到（文件为空/读不到）就退化为不杀，只记一条错误，交给下一段自己超时结束。
+   * 进程已经不在了（管道一关 screenrecord 自己就退）算干净收尾，不记错误——以前这种情况
+   * 会写一条「没拿到 pid」，把正常的收尾报成故障。只有「进程还在、但不是 screenrecord」
+   * 才是真意外，那时才记。pid 文件为空同样按干净处理，交给下一段自己超时。
    * @param {string} pidFile - 启动时写下的 pid 文件绝对路径。
-   * @returns {Promise<string>} 设备端回话：`killed:<pid>` 或 `skip:<原因>`。
+   * @returns {Promise<string>} 设备端回话：`killed:<pid>` / `gone:<pid>` / `skip:<原因>`。
    */
   async killOwnRecorder(pidFile) {
     const safe = String(pidFile).replace(/[^\w./-]/g, '')
     if (safe === '') return 'skip:no-pid-file'
-    const script = `p='${safe}'; r=$(cat "$p" 2>/dev/null); rm -f "$p"; if [ -n "$r" ] && [ "$(cat /proc/$r/comm 2>/dev/null)" = 'screenrecord' ]; then kill -9 "$r"; echo killed:$r; else echo skip:$r; fi`
+    const script = `p='${safe}'; r=$(cat "$p" 2>/dev/null); rm -f "$p"; `
+      + `if [ -z "$r" ]; then echo skip:no-pid; `
+      + `elif [ ! -d /proc/$r ]; then echo gone:$r; `
+      + `elif [ "$(cat /proc/$r/comm 2>/dev/null)" = 'screenrecord' ]; then kill -9 "$r"; echo killed:$r; `
+      + `else echo skip:$r; fi`
     const result = await this.adb(['-s', this.serial, 'shell', script], { timeout: 8000, direct: true }).catch(() => null)
     const out = String(result?.out ?? '').trim()
-    if (out.startsWith('killed:')) return out
-    this.error = this.error || `录屏收尾没拿到 pid（${out || '没有回话'}），没杀设备端进程`
-    return out || 'skip:no-reply'
+    if (out.startsWith('killed:') || out.startsWith('gone:') || out === 'skip:no-pid') return out
+    if (out === '' ) return 'skip:no-reply'
+    this.error = this.error || `录屏收尾时进程还在但不是 screenrecord（${out}），没有动它`
+    return out
   }
 
   /**
