@@ -183,6 +183,12 @@ node selftest.mjs --serial emulator-5554
 
 ### 更新日志
 
+### 1.4.40（空闲时不再空转）
+
+- 空闲对账每 30 秒对每条空流调一次 `stop()`，旧版每次都完整走一遍换代 + 设备端清场（adb 往返）+ 子进程清扫：宿主静置也一直在做设备 I/O，`generation` 每 30 秒 +1（实测空闲两分钟 +4）。现在 `stop()` 记下收尾时刻，通道 / 子进程 / 观众全空时直接返回，`start()` 再复位；重载后空闲十分钟 `generation` 停在 2（旧版同期 +20）。
+- 面板换版本时的「正在载入新版本…」删掉：自动重载不需要告知，只留「页面代码没有更新，重新打开这一栏」这条真要人动手的。
+- 新增 `test/idle-stop.test.mjs`（7 项静态守卫），`npm test` 现在 17 个文件、165 项检查全绿。
+
 ### 1.4.39（设备端清场不再杀掉自己）
 
 - 设备端清场一直有条隐蔽的自杀路径：`pkill -9 -f 'dsh-mobile-use-scrcpy-server.jar'` 是按**整条命令行**匹配的，而这条命令本身就跑在一条含同样字样的 `sh -c` 里 —— pkill 先把宿主这条 shell 一起杀了（实测退出码 137），后面的 `echo ok` 永远执行不到，清场永远是「失败」。现在四处清场（启动扫 scrcpy jar / 启动扫 u2 服务 / 开录前扫残留 recorder / 设备端进程收尾）都改成插 `[]` 的模式或按 PID 列表收并跳过 `$$`，`test/sweep.test.mjs` 静态守住这几处不许再写裸名字。
@@ -196,6 +202,7 @@ node selftest.mjs --serial emulator-5554
 
 - `enableJpeg()` 以前只看 `jpegChild !== null` 就当作解码器还在跑。子进程被 `kill -9` 时 `exit` 事件偶尔晚到（stdio 已断、exit 还没派发），这一支就永远短路返回 `true`：桥接再也起不来，只能重启整个宿主。
 - 现在先看子进程真的死没死（`exitCode` / `signalCode` / `destroyed`），死了就 `closeJpeg()` 再走重建；重建沿用 2 秒节流，死得快也只是每 2 秒重试一次，不会打成死循环。
+- 重建后走 `jpeg-rekey`：给新解码器补一份参数集和关键帧起点，不用等自然 GOP，桥接一活就有画面。
 - `closeJpeg()` 清掉 `jpegStartedAt`，避免 `info()` 把上一代刚起 8 秒内算成 `starting`；`jpegOpenAt` 保留作节流。
 - `test/liveness.test.mjs` 增两项：死子进程被摘掉、活子进程不被误杀。
 

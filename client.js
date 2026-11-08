@@ -750,7 +750,6 @@ if (window.__ADBM_LOADED__ !== true) {
                   return
                 }
                 try { sessionStorage.setItem(seen, '1') } catch { /* 存不了就只靠这一轮的上限 */ }
-                setStatus('正在载入新版本…')
                 window.location.reload()
               }
             })

@@ -207,9 +207,9 @@ ops.length === 0 ? null : h('div', { className: 'adbm-log' }, ops.slice(-3).join
 
 **改哪里**：`DICT`（28–73 行，zh 与 en 两份都要同步）；重载提示（597 行）。
 
-**改成什么**：照 `DESIGN.md` §6.2 改这 7 条：`type.label` → 真机画面、`type.hint` → 点一下就是点手机、`act.recent` → 最近几秒、`state.failed` → 发送失败，再点一次发送、`ph.note` → 这是什么、`ph.text` → 要发的文字、`act.text` → 发送文字、`act.fit` → 适应画面。597 行 `setStatus('正在载入新版本…')` 整句删掉，自动重载不需要告知。
+**改成什么**：照 `DESIGN.md` §6.2 改这 6 条：`type.label` → 真机画面、`type.hint` → 点一下就是点手机、`act.recent` → 最近几秒、`state.failed` → 发送失败，再点一次发送、`ph.note` → 这是什么、`ph.text` → 要发的文字、`act.fit` → 适应画面（`act.text` 已随输入框一起删掉）。版本不一致时的 `setStatus('正在载入新版本…')` 也删了：自动重载不需要告知，只留「页面代码没有更新，重新打开这一栏」这一条真要人动手的。
 
-**验收**：面板上搜不到「实时ADB」「说一下这是什么」「输入文字」，也没有任何提示说正在载入新版本。
+**验收**：面板上搜不到「实时ADB」「说一下这是什么」「输入文字」，也没有任何提示说正在载入新版本（已核：`client.js` 里无此句）。
 
 ---
 
