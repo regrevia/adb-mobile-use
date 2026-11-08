@@ -33,7 +33,7 @@ check('没有 profile 时给 --profile 提示', String(byId(none, 'profile').fix
 /* 2. 装进 dependencies 但没进 bundles —— issue #1 的核心场景 */
 const changed = make('changed', {
   name: 'dsh-profile-x',
-  dependencies: { 'dsh-mobile-use': 'link:/Users/apple/Desktop/odd/dsh-mobile-use' },
+  dependencies: { 'dsh-mobile-use': 'link:/srv/dsh-mobile-use' },
   dsh: { profile: { bundles: ['@deepseek-ai/dsh-base'] } },
   extra: undefined,
 })
