@@ -831,12 +831,25 @@ export class LiveStream {
       return
     }
     if (this.recorderPidFile === pidFile) this.recorderPidFile = ''
-    const script = `p='${safe}'; r=$(cat "$p" 2>/dev/null); rm -f "$p"; if [ -n "$r" ] && [ "$(cat /proc/$r/comm 2>/dev/null)" = 'screenrecord' ]; then kill -9 "$r"; echo killed:$r; else echo skip:$r; fi`
+    /* 和设备端收尾同一个判据（mirror.js 的 killOwnRecorder）：进程已经不在（管道一关
+       screenrecord 自己就退）算干净收尾，只有「还在、但不是 screenrecord」才是意外。 */
+    const script = `p='${safe}'; r=$(cat "$p" 2>/dev/null); rm -f "$p"; `
+      + `if [ -z "$r" ]; then echo skip:no-pid; `
+      + `elif [ ! -d /proc/$r ]; then echo gone:$r; `
+      + `elif [ "$(cat /proc/$r/comm 2>/dev/null)" = 'screenrecord' ]; then kill -9 "$r"; echo killed:$r; `
+      + `else echo skip:$r; fi`
     try {
       const child = spawn(this.adbPath, ['-s', this.serial, 'shell', script], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''
       child.stdout?.on('data', (chunk) => { out = (out + String(chunk)).slice(-120) })
-      child.on('exit', () => this.debug('kill-device ' + (out.trim() || 'no-reply')))
+      child.on('exit', () => {
+        const line = out.trim() || 'no-reply'
+        this.debug('kill-device ' + line)
+        /* 只有「进程还在、但不是 screenrecord」值得记故障；gone / no-pid 都是正常收尾。 */
+        if (line.startsWith('skip:') && line !== 'skip:no-pid' && line !== 'skip:no-reply') {
+          this.error = this.error || `录屏收尾时进程还在但不是 screenrecord（${line}），没有动它`
+        }
+      })
       child.on('error', () => this.debug('kill-device spawn-error'))
       child.unref?.()
     } catch {

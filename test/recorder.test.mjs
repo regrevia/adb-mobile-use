@@ -33,10 +33,21 @@ test('只有真异常才记错误（进程在、但不是 screenrecord）', () =
   assert.match(body, /screenrecord/, '提示里要能看出判断依据')
 })
 
-test('设备端录屏收尾仍只走 debug，不污染 /state.error', () => {
+test('设备端录屏收尾与宿主侧同一套判据', () => {
   const at = stream.indexOf('killOwnRecorder(pidFile = this.recorderPidFile)')
   assert.ok(at > 0, 'stream.js 应有设备端 killOwnRecorder')
-  const body = stream.slice(at, at + 1200)
-  assert.doesNotMatch(body, /this\.error\s*=/, '收尾失败不该写进 /state.error')
+  const body = stream.slice(at, at + 1600)
+  assert.match(body, /echo gone:\$r/, '进程不在要回 gone（管道一关 screenrecord 自己就退）')
+  assert.match(body, /echo skip:no-pid/, 'pid 文件为空也要能区分出来')
   assert.match(body, /this\.debug\('kill-device/)
+})
+
+test('设备端收尾只在「进程还在但不是 screenrecord」时记错误', () => {
+  const at = stream.indexOf('killOwnRecorder(pidFile = this.recorderPidFile)')
+  const body = stream.slice(at, at + 1600)
+  const errAt = body.indexOf('this.error = this.error ||')
+  const skipAt = body.indexOf("line.startsWith('skip:')")
+  assert.ok(errAt > 0, '异常分支要记一条能搜到的错误')
+  assert.ok(skipAt > 0 && errAt > skipAt, '错误只在 skip: 分支里写')
+  assert.match(body.slice(skipAt, errAt), /line !== 'skip:no-pid'/, 'gone / no-pid 不许报成故障')
 })
