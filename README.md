@@ -188,6 +188,8 @@ node selftest.mjs --serial emulator-5554
 - 设备端清场一直有条隐蔽的自杀路径：`pkill -9 -f 'dsh-mobile-use-scrcpy-server.jar'` 是按**整条命令行**匹配的，而这条命令本身就跑在一条含同样字样的 `sh -c` 里 —— pkill 先把宿主这条 shell 一起杀了（实测退出码 137），后面的 `echo ok` 永远执行不到，清场永远是「失败」。现在四处清场（启动扫 scrcpy jar / 启动扫 u2 服务 / 开录前扫残留 recorder / 设备端进程收尾）都改成插 `[]` 的模式或按 PID 列表收并跳过 `$$`，`test/sweep.test.mjs` 静态守住这几处不许再写裸名字。
 - 上一代宿主崩掉时设备上的 uiautomator2 常驻服务会一直留着（实测一只 `com.github.uiautomator` 占 106 MB 内存、一整天不退）。启动清场现在一并收掉它，下次读界面时 `ensureU2On` 自己重新拉起；`ADBM_U2_SWEEP=0` 可关。
 - JPEG 桥接注册表 `__dshAdbJpeg` 按 serial 分桶，流收掉后只删 child 不删桶，长跑按设备数只增不减。`stop()` 现在把整桶删掉。
+- 录屏收尾把「进程已经自己退了」当成干净收尾：管道一关 `screenrecord` 自己就退出，旧代码这时拿 pid 去核对进程名当然对不上，于是每次正常收尾都往 `/state.error` 写一条「录屏收尾没拿到 pid」，GUI 上看着像故障。现在先看进程还在不在，不在就不记；只有「进程还在、但不是 screenrecord」才报。
+- 新增 `test/recorder.test.mjs`（4 项）：守住这条分支，不许再把正常收尾写成错误。
 - 新增 `test/sweep.test.mjs`（16 项）：三份宿主文件里不许出现会被自己匹配到的裸清场名字，必须按 PID 收并跳过 `$$`。
 
 ### 1.4.38（死掉的 JPEG 桥接会自己重建）
@@ -225,7 +227,7 @@ node selftest.mjs --serial emulator-5554
 
 市场卡片重写成五件能验证的事，不再是一段参数说明：
 
-- 看一次屏是 200–600 token 的文本树，不是上千 token 的截图（约省 60–85%），热帧判断 100–200 ms。
+- 看一次屏是 200–600 token 的文本树；同一屏截图 1k token 起，密排页到 6k。热帧判断 100–200 ms。
 - 右栏实时镜像，圈一处写一句话，带圈画面与圈内控件一起回到对话。
 - 原始 H.264 直进 WebCodecs，不转码；p50 2 ms、丢帧 0，解不了自动退 MSE。
 - 声音一个开关，默认关、按序列号记住；开着才多一条音频 socket，关窗一起回收。

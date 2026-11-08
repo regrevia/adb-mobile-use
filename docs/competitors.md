@@ -69,7 +69,7 @@
 | 维度 | dsh-mobile-use | 最强竞品 | 判定 | 证据 |
 | --- | --- | --- | --- | --- |
 | 可交互延迟 | 22.9 fps、帧间隔 p50 41 ms / p90 42 ms（**这是出帧节奏，不是端到端输入延迟**，端到端未测）【实测】 | scrcpy 35–70 ms【厂商口径】 | 输（口径不同，不能直接比） | [bench.md](./bench.md)、[scrcpy](https://github.com/Genymobile/scrcpy/blob/master/README.md) |
-| 画面编码路径 | 设备 screenrecord H.264 裸流 → 宿主 ffmpeg 抽帧转 JPEG → 长轮询 | scrcpy 设备编码→宿主直接解码上屏 | 输（多一次转码，带宽高） | [bench.md](./bench.md) |
+| 画面编码路径 | 设备编码 H.264 裸流 → `/stream/avc` 直通页面 `VideoDecoder`（默认，无转码）；失败 3–5 秒内退回 ffmpeg→JPEG | scrcpy 设备编码→宿主直接解码上屏 | 平（兜底路径才多一次转码） | [bench.md](./bench.md) |
 | 需装 APK / 开端口 | 不装 App；HTTP 只监听 127.0.0.1，peer/Host/Origin 三重校验，伪造来源实测 403 | scrcpy 同 | 平 | [README.md](../README.md) |
 | 多端同时看 | 观看者集合按连接计数，多人看同一设备不多抓帧【未核实并发实测】 | QtScrcpy 群控 500+【厂商口径】 | 输 | [QtScrcpy](https://github.com/barry-ran/QtScrcpy) |
 | 鼠标键盘映射 | 点/长按/拖拽/滚轮/键盘/中文输入，坐标按真实媒体矩形归一化 | scrcpy 全量+游戏按键映射 | 平（缺按键映射脚本） | [README.md](../README.md) |
@@ -124,7 +124,7 @@
 
 ## 6. 需要补的核实
 
-- scrcpy 是否支持双指捏合、是否有独立截图入口——官方文档未明示，需在真机上跑一次。
+- ~~scrcpy 是否支持双指捏合~~ 已解决：捏合走 u2 的 `pinchIn/pinchOut`（`adb_pinch`，真机 1109 ms），截图走 `adb_shot` 裁控件，都不依赖 scrcpy 的入口。
 - Vysor / AirDroid 的延迟与画质档位只有营销页，未找到一手实测。
 - Android Studio Running Devices 的镜像编码路径未公开。
 - 云真机三家的「可交互延迟」没有官方数字，只能标注为跨网络、非本地方案。
