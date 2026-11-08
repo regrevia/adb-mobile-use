@@ -335,6 +335,9 @@ export class LiveStream {
     this.recorderPidPrefix = `/data/local/tmp/dsh-mobile-use-stream-${String(this.serial).replace(/[^\w.-]/g, '_')}-`
     this.remuxer = null
     this.stopping = false
+    /* 上一次收尾结束的时刻：已经收干净、之后没有新来源的流，stop() 直接返回，
+       不让 30 秒对账每轮都白跑一次设备端清场、也不让 generation 一直往上涨。 */
+    this.stoppedAt = 0
     this.restartTimer = null
     this.clients = new Set()
     /* 由 mirror 装上：问一句「镜像那边还有人在看吗」，空闲回收时用。 */
@@ -739,6 +742,7 @@ export class LiveStream {
   /** 有人在看才开始录，没人看一会儿就停，省设备电和带宽。 @returns {void} */
   start() {
     if (this.stopping || this.spawning) return
+    this.stoppedAt = 0
     /* 上一代模块实例留下的 ffmpeg 先收掉：它们没有主人，留着只会和新的抢管道。 */
     this.guard('start-stray-kids', () => LiveStream.strayKids(this.serial))
     if (this.idleTimer !== null) {
@@ -1921,6 +1925,14 @@ export class LiveStream {
     /* 幂等：stop 期间又被调（closed 回调、子进程 exit 回调）直接返回，不重复拆、不重复换代。
        stopDepth 在 finally 里复位，所以顺序的第二次 stop() 仍然是完整的一次收尾。 */
     if (this.stopDepth > 0) return
+    /* 已经收干净、之后没有任何新来源的流会被 channelSweep 每 30 秒再 stop() 一次：空跑一遍设备端
+       清场（adb 往返）、generation 还一直涨（实测空闲两分钟 +4）。先判真有没有东西可收。 */
+    if (this.stoppedAt !== 0
+      && this.scrcpy === null && this.recorder === null && this.jpegChild === null && this.remuxer === null
+      && this.init === null && this.config === null
+      && (this.clients?.size ?? 0) === 0 && (this.waiting?.size ?? 0) === 0
+      && this.idleTimer === null && this.watchTimer === null && this.restartTimer === null
+      && this.scrcpyTimer === null && this.frameRetryTimer === null) return
     this.stopDepth += 1
     try {
       /* 第 1 步永远是「作废这一代」：先置 stopping、再换 generation，之后所有 in-flight 的
@@ -1971,6 +1983,7 @@ export class LiveStream {
       this.config = null
       this.firstFrameAt = 0
     } finally {
+      this.stoppedAt = Date.now()
       /* stopping 兼作「正在收尾」标志：收完必须复位，否则空闲回收之后 start() 再也起不来。 */
       this.stopping = false
       this.stopDepth -= 1
