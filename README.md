@@ -9,6 +9,15 @@ git clone https://github.com/regrevia/dsh-mobile-use.git dsh-mobile-use
 # 在 DSH 里：plugin_manager action=install_bundle target=$HOME/dsh-mobile-use
 ```
 
+## 装
+
+```sh
+dsh plugin --profile desktop add dsh-mobile-use   # 桌面版
+dsh plugin --profile web add dsh-mobile-use       # dsh web
+```
+
+装完在插件列表里能看到它，之后更新走面板按钮。
+
 环境变量（都可选）：`ADB`（adb 路径）、`ANDROID_SERIAL`（默认设备）、`FFMPEG`（转码路径）。见 `.env.example`。
 宿主需要 `adb`（Android platform-tools）；镜像还要 `ffmpeg`。设备端辅助程序（uiautomator2）随包附带，首次使用自动推送。
 
@@ -58,7 +67,7 @@ git clone https://github.com/regrevia/dsh-mobile-use.git dsh-mobile-use
 | `adb_gesture` | 真人轨迹：`points` 折线逐点 DOWN/MOVE/UP，`duration_ms`、`hold_ms`；曲线拖拽、按住再拖；滑完可等文字或 `wait_for_xpath` / `wait_xpath_gone` |
 | `adb_app` | `list`（42 个可启动应用 + 前台，找包名第一步）、`info`（versionCode/versionName + 前台）、`install`（`-r -d`）、`start`、`stop`、`clear`、`uninstall`、`foreground` |
 | `adb_sh` | 设备端任意命令，输出截断到 20k 字符；日志、`dumpsys` |
-| `adb_shot` | 只在要看颜色/布局/相机画面时截图，默认缩到长边 900 px，返回路径给 `read_image`；`region="x,y,w,h"` 只回一块（看桌宠、小图标时体积降一个量级）；带 `ref` 只截那个控件（实测桌宠页一个图标 126×126 / 1.6 KB，整屏 600×900 / 39 KB） |
+| `adb_shot` | 只在要看颜色/布局/相机画面时截图，默认缩到长边 900 px，返回路径给 `read_image`；`region="x,y,w,h"` 只回一块（看桌宠、小图标时体积降一个量级）；带 `ref` 只截那个控件（实测桌宠页一个图标 126×126 / 1.6 KB，整屏 600×900 / 39 KB）；`annotate: true` 把界面文本树的 ref 编号画到图上，并在同一次调用里连树一起返回（回执带 `drawn` / `skipped` / `snapshot_id`），图上的号就是 `adb_tap ref=` 的号 |
 | `adb_look` | 不看图也能看清画面：把屏幕压成颜色网格（每格一个字母）、列出同色块的位置与占比、给出与上一次的差异；`region` 只看一块、`cols`/`rows` 调网格密度。canvas/游戏/自绘界面、文本树没有文字时用它——比 `adb_shot` 快、不花图片 token |
 | `adb_ocr` | 直接读屏上的文字，不花图片 token：给 `ref` 或 `region` 只读那一块，回一批带坐标的文字，坐标可直接给 `adb_tap point=`。优先认右栏直播帧（热 110 ms），文本树能读时优先用 `adb_ui` |
 | `adb_device` | 列设备、状态、型号、当前选中设备与分辨率 |
