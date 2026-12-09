@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-use",
-  "version": "1.4.40",
+  "version": "1.4.42",
   "private": false,
   "description": "把真手机装进 DSH 右栏：实时镜像可以直接点、圈一处标注回传会话，模型不截图也能读界面文本树。只走本机回环，不上传画面。",
   "type": "module",
@@ -46,6 +46,7 @@
     "selftest.mjs",
     "ocr.js",
     "look.js",
+    "annotate.js",
     "ocr_worker.py",
     ".env.example",
     "THIRD_PARTY_NOTICES.md",
@@ -63,6 +64,7 @@
     "url": "https://github.com/regrevia/dsh-mobile-use/issues"
   },
   "keywords": [
+    "deepseek-harness",
     "dsh",
     "dsh-plugin",
     "adb",
@@ -72,7 +74,7 @@
     "debugging"
   ],
   "scripts": {
-    "test": "node test/coords.test.mjs && node test/symbols.test.mjs && node test/timers.test.mjs && node test/classifier.test.mjs && node test/lifecycle.test.mjs && node test/scrcpy.test.mjs && node test/selector.test.mjs && node test/tools.test.mjs && node test/params.test.mjs && node test/shellchannel.test.mjs && node test/pack.test.mjs && node test/player.test.mjs && node test/doctor.test.mjs && node test/liveness.test.mjs && node test/sweep.test.mjs && node test/recorder.test.mjs && node test/idle-stop.test.mjs",
+    "test": "node test/coords.test.mjs && node test/symbols.test.mjs && node test/timers.test.mjs && node test/classifier.test.mjs && node test/lifecycle.test.mjs && node test/scrcpy.test.mjs && node test/selector.test.mjs && node test/annotate.test.mjs && node test/tools.test.mjs && node test/params.test.mjs && node test/shellchannel.test.mjs && node test/pack.test.mjs && node test/player.test.mjs && node test/doctor.test.mjs && node test/liveness.test.mjs && node test/sweep.test.mjs && node test/recorder.test.mjs && node test/idle-stop.test.mjs",
     "doctor": "node doctor.mjs"
   },
   "bin": {
