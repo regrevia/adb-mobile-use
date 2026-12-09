@@ -4,11 +4,6 @@
 
 模型不用截图也知道屏上有哪些字、哪个按钮能点、刚才点了之后变了什么。装一次，DSH 里所有会话都能用——不需要 MCP 行、不需要额外 agent、不上传任何画面。
 
-```bash
-git clone https://github.com/regrevia/dsh-mobile-use.git dsh-mobile-use
-# 在 DSH 里：plugin_manager action=install_bundle target=$HOME/dsh-mobile-use
-```
-
 ## 装
 
 ```sh
