@@ -487,6 +487,16 @@ node selftest.mjs --serial emulator-5554
 4. **手表/眼镜**：靠 `ro.build.characteristics=watch` 等做设备画像；圆屏按内切矩形裁剪点击坐标；走 `adb pair`/`adb connect` 的无线 ADB；GL 自绘界面文本树为空时回退截图。均【未核实】。
 5. **root 直读**：`shared_prefs`/`files` 已可读；数据库需 push 一个静态 `sqlite3` 二进制（当前系统无 sqlite3）。
 
+## 同一作者的其它插件
+
+这里发布的其它 DSH 插件与各自的安装行：<https://regrevia.com/plugins/>
+
+想把看得见和能动手的一整套一次装齐，一条命令带四个（`envoy-dsh`、`oxrail-dsh`、`dsh-unlag`、`dsh-inner-browser-use`）：
+
+```bash
+dsh plugin --profile desktop add dsh-regrevia
+```
+
 ## 许可
 
 代码 [MIT](LICENSE)。第三方组件见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
