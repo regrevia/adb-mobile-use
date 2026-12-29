@@ -11,15 +11,11 @@
 
 /* 页面代码的版本号：宿主报的和这里不一致，说明页面还在跑旧模块，自己重载一次。
    必须和 client.rev 一致，selftest 会核对；不一致时页面只换一次就停，不来回重载。 */
-window.__ADBM_BUILD = '178'
+window.__ADBM_BUILD = '1.4.44'
 
-/* 同一个 bundle 被执行两次（HMR 重评 / 重复注入）时只注册一次：client-modules 对重复
-   factory 会直接抛错，整条 web boot 就失败（2026-10-27 20:32 duplicate factory 事故）。
-   注册本身若抛错则撤掉标记，让下一次还能重试。 */
-if (window.__ADBM_LOADED__ !== true) {
-  window.__ADBM_LOADED__ = true
-  try {
-    window.__ModuleLoader__.load({
+/* 同一页面失效重载时必须重新注册。仅忽略宿主明确报告的本模块重复注入。 */
+try {
+  window.__ModuleLoader__.load({
   id: 'dsh-mobile-use',
   factory(load) {
     const React = load('react')
@@ -34,20 +30,22 @@ if (window.__ADBM_LOADED__ !== true) {
 
     const DICT = {
       zh: {
-        'type.label': '实时ADB',
-        'type.hint': '手机画面同步显示，点一下就是点手机',
+        'type.label': '真机画面',
+        'type.hint': '点一下就是点手机',
         'act.mark': '标注',
         'act.tap': '点按',
         'act.send': '发到对话',
         'act.clear': '清除',
-        'act.recent': '最近画面',
+        'act.recent': '最近几秒',
         'empty.none': '没有连接设备，插上线就会自己出现',
         'empty.gone': '设备已断开，插回来自动恢复',
         'state.starting': '画面准备中',
-        'state.sent': '已发到对话',
-        'state.failed': '发送失败',
-        'ph.text': '输入文字',
-        'act.fit': '适应',
+        'state.sent': '已发送',
+        'state.failed': '发送失败，再点一次发送',
+        'ph.text': '要发的文字',
+        'act.fit': '适应画面',
+        'act.zoom': '放大画面',
+        'state.retry': '画面还没到，正在换一种取帧方式',
         'key.back': '返回',
         'key.home': '主屏',
         'key.enter': '回车',
@@ -55,20 +53,22 @@ if (window.__ADBM_LOADED__ !== true) {
         'state.sending': '发送中',
       },
       en: {
-        'type.label': 'Live ADB',
-        'type.hint': 'The phone screen, live; tap it to tap the phone',
+        'type.label': 'Phone screen',
+        'type.hint': 'Tap it to tap the phone',
         'act.mark': 'Mark',
         'act.tap': 'Tap',
         'act.send': 'Send to chat',
         'act.clear': 'Clear',
-        'act.recent': 'Recent frames',
+        'act.recent': 'Recent seconds',
         'empty.none': 'No device connected; plug one in',
         'empty.gone': 'Device disconnected; plug it back in',
         'state.starting': 'Starting',
-        'state.sent': 'Sent to chat',
-        'state.failed': 'Send failed',
-        'ph.text': 'Type text',
-        'act.fit': 'Fit',
+        'state.sent': 'Sent',
+        'state.failed': 'Send failed; tap send again',
+        'ph.text': 'Text to send',
+        'act.fit': 'Fit screen',
+        'act.zoom': 'Zoom',
+        'state.retry': 'No frame yet; trying another way',
         'key.back': 'Back',
         'key.home': 'Home',
         'key.enter': 'Enter',
@@ -96,29 +96,30 @@ if (window.__ADBM_LOADED__ !== true) {
     const CSS = [
       '.adbm-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;height:100%;gap:6px;padding:8px;background:var(--dsw-alias-bg-base)}',
       '.adbm-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px;row-gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary);min-height:26px}',
-      '.adbm-btn{font:inherit;font-size:12px;padding:2px 10px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;cursor:pointer}',
+      '.adbm-btn{font:inherit;font-size:12px;padding:2px 10px;border-radius:var(--dsw-radius-md);border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;cursor:pointer}',
       '.adbm-btn[data-on="1"]{border-color:var(--dsw-alias-state-success-primary);color:var(--dsw-alias-state-success-primary)}',
       '.adbm-btn[disabled]{opacity:.45;cursor:default}',
   '.adbm-btn[data-primary="1"]{background:var(--dsw-alias-button-primary-fill);border-color:transparent;color:var(--dsw-alias-label-primary-inverted)}',
-  '.adbm-btn[data-primary="1"]:hover:not([disabled]){background:var(--dsw-alias-button-primary-hover);border-color:transparent}',
+  '.adbm-btn[data-primary="1"]:hover:not([disabled]){background:var(--dsw-alias-interactive-bg-hover);border-color:transparent}',
       '.adbm-said{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}',
       '.adbm-stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}',
-      '.adbm-frame{position:relative;flex:none;display:block;line-height:0;transform-origin:0 0;overflow:hidden;max-width:100%;max-height:100%}',
+      '.adbm-frame{position:relative;flex:none;display:block;line-height:0;transform-origin:0 0;overflow:hidden;aspect-ratio:var(--adbm-ar,9 / 16);max-width:100%;max-height:100%}',
       '.adbm-keys{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:4px}',
-      '.adbm-key{font:inherit;font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;cursor:pointer}',
+      '.adbm-key{font:inherit;font-size:12px;padding:2px 8px;border-radius:var(--dsw-radius-sm);border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;cursor:pointer}',
       '.adbm-key:disabled{opacity:.4;cursor:default}',
       '.adbm-text{flex:1 1 120px;min-width:0}',
       '.adbm-log{flex:none;font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.adbm-mark{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:999px;border:2px solid var(--dsw-alias-state-success-primary);pointer-events:none;animation:adbm-ping .9s ease-out forwards}',
+      '.adbm-mark{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid var(--dsw-alias-state-success-primary);pointer-events:none;animation:adbm-ping .9s ease-out forwards}',
       '@keyframes adbm-ping{from{transform:scale(.5);opacity:1}to{transform:scale(2.4);opacity:0}}',
-      '.adbm-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;border-radius:6px;-webkit-user-drag:none;user-select:none}',
-      '.adbm-video{display:block;position:absolute;inset:0;width:100%;height:100%;background:#000;border-radius:6px;object-fit:contain}',
+      '.adbm-img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--dsw-alias-bg-layer-1);border-radius:var(--dsw-radius-sm);-webkit-user-drag:none;user-select:none}',
+      '.adbm-video{display:block;position:absolute;inset:0;width:100%;height:100%;background:var(--dsw-alias-bg-layer-1);border-radius:var(--dsw-radius-sm);object-fit:contain}',
       '.adbm-ink{position:absolute;inset:0;touch-action:none}',
-      '.adbm-live{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}',
       '.adbm-ink[data-mode="mark"]{cursor:crosshair}',
       '.adbm-ink[data-mode="tap"]{cursor:pointer}',
-      '.adbm-input{flex:none;font:inherit;font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit}',
-      '.adbm-empty{position:absolute;inset:auto 12px;margin:0;text-align:center;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-tertiary)}',
+      '.adbm-input{flex:none;font:inherit;font-size:12px;padding:5px 8px;border-radius:var(--dsw-radius-sm);border:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit}',
+      '.adbm-empty{position:absolute;inset:auto 12px;margin:0;text-align:center;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-tertiary);pointer-events:none}',
+      '.adbm-zoom{position:absolute;right:6px;top:6px;z-index:2;font:inherit;font-size:12px;line-height:1;padding:4px 8px;border-radius:var(--dsw-radius-sm);border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);cursor:pointer;opacity:.85}',
+      '.adbm-zoom:hover{opacity:1;background:var(--dsw-alias-interactive-bg-hover)}',
   '.adbm-title{white-space:nowrap}',
     ].join('')
 
@@ -416,6 +417,8 @@ if (window.__ADBM_LOADED__ !== true) {
       const [devices, setDevices] = React.useState([])
       const [mode, setMode] = React.useState('tap')
       const [status, setStatus] = React.useState('')
+      /* 画面一直没到时单独占一行，画面回来后自己消失，不覆盖发送结果。 */
+      const [trouble, setTrouble] = React.useState('')
       const [ready, setReady] = React.useState(false)
       const [screen, setScreen] = React.useState({ w: 0, h: 0 })
       const [frameSize, setFrameSize] = React.useState({ w: 0, h: 0 })
@@ -589,17 +592,32 @@ if (window.__ADBM_LOADED__ !== true) {
         return () => watch.disconnect()
       }, [paint])
 
+      /* 插线、拔线都要在不重开这一栏的前提下反映出来：隔一会儿问一次，
+         设备清单变了才改状态，同一份清单不重渲染。 */
       React.useEffect(() => {
         let live = true
-        fetch(`${ROUTE}/devices`, { cache: 'no-store' })
-          .then((response) => response.json())
-          .then((body) => {
-            if (!live) return
-            setDevices(Array.isArray(body?.devices) ? body.devices : [])
-            setSerial(String(body?.serial ?? ''))
-          })
-          .catch(() => {})
-        return () => { live = false }
+        let timer = 0
+        let seen = ''
+        const ask = () => {
+          fetch(`${ROUTE}/devices`, { cache: 'no-store' })
+            .then((response) => response.json())
+            .then((body) => {
+              if (!live) return
+              const list = Array.isArray(body?.devices) ? body.devices.map(String) : []
+              const pick = String(body?.serial ?? '')
+              const key = `${pick}|${list.join(',')}`
+              if (key === seen) return
+              seen = key
+              setDevices(list)
+              setTrouble('')
+              setSerial(pick)
+              setReady(false)
+            })
+            .catch(() => {})
+            .then(() => { if (live) timer = setTimeout(ask, 3000) })
+        }
+        ask()
+        return () => { live = false; clearTimeout(timer) }
       }, [])
 
       /* 优先走持续推流：画面一变，编码器那一帧几十毫秒就到；静止时零流量。
@@ -618,6 +636,7 @@ if (window.__ADBM_LOADED__ !== true) {
           if (!alive || painted) return
           alive = false
           stop()
+          setTrouble(L('state.retry'))
           setEngine('jpeg')
         }, 2500)
         const stop = startLiveVideo({
@@ -638,7 +657,7 @@ if (window.__ADBM_LOADED__ !== true) {
             if (!alive) return
             if (reason === '') { if (!ready) return; setStatus('') };
             /* 解码起点一直没来：别在这一栏反复重连，停掉这条连接改抓帧把画面接上。 */
-            if (reason === 'no-init') { alive = false; stop(); setEngine('jpeg') }
+            if (reason === 'no-init') { alive = false; stop(); setTrouble(L('state.retry')); setEngine('jpeg') }
           },
           onFail: () => {
             fails += 1
@@ -714,12 +733,17 @@ if (window.__ADBM_LOADED__ !== true) {
                 if (pendingUrl !== url) return
                 pendingUrl = ''
                 URL.revokeObjectURL(url)
+                misses += 1
+                if (misses >= 3) setTrouble(L('state.retry'))
               }
               img.src = url
             }
             misses = 0
+            setTrouble('')
           } catch {
             misses += 1
+            /* 连续三次没拿到帧才说话：偶发一次是正常的抓帧节拍。 */
+            if (misses >= 3) setTrouble(L('state.retry'))
           }
           if (live) timer = setTimeout(pull, misses === 0 ? 0 : Math.min(3000, 300 * misses))
         }
@@ -1204,10 +1228,13 @@ if (window.__ADBM_LOADED__ !== true) {
         onClick,
       }, label)
 
-      const say = status !== '' ? status : (ready ? '' : L('state.starting'))
+      /* 状态行只报动作结果；画面本身的状态写在画面中间，两处不重复。 */
+      const say = status
       const empty = serial === ''
         ? L('empty.none')
-        : (devices.includes(serial) ? '' : L('empty.gone'))
+        : (devices.includes(serial)
+          ? (ready ? '' : (trouble !== '' ? trouble : L('state.starting')))
+          : L('empty.gone'))
 
       return h('div', { className: 'adbm-body' },
         h('div', { className: 'adbm-bar' },
@@ -1235,14 +1262,6 @@ if (window.__ADBM_LOADED__ !== true) {
         ),
         h('div', { className: 'adbm-stage', ref: stageRef }, // ui-copy-ignore
           empty === '' ? null : h('p', { className: 'adbm-empty' }, empty),
-          serial === ''
-            ? null
-            : h('iframe', {
-              className: 'adbm-live',
-              title: serial,
-              allow: 'autoplay; fullscreen',
-              src: `${ROUTE}/?session=${encodeURIComponent(sessionId)}&serial=${encodeURIComponent(serial)}`,
-            }),
           h('div', {
             className: 'adbm-frame',
             ref: frameRef,
@@ -1257,6 +1276,7 @@ if (window.__ADBM_LOADED__ !== true) {
                 frameStyle.width = '100%'
                 frameStyle.height = '100%'
               }
+              if (screen.w > 0 && screen.h > 0) frameStyle['--adbm-ar'] = `${screen.w} / ${screen.h}`
               if (zoom !== 1) frameStyle.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
               return frameStyle
             })(), // ui-copy-ignore
@@ -1296,6 +1316,12 @@ if (window.__ADBM_LOADED__ !== true) {
               onKeyDown: onKey,
             }),
           ),
+          /* 缩放只影响看，不影响点：放到画面角上，键盘行留给键。 */
+          serial === '' ? null : h('button', {
+            className: 'adbm-zoom',
+            title: L('act.zoom'),
+            onClick: () => zoomTo(zoom >= 3 ? 1 : zoom + 1),
+          }, zoom >= 3 ? L('act.fit') : (zoom === 2 ? '3×' : '2×')),
         ),
         h('div', { className: 'adbm-keys' },
           h('input', {
@@ -1310,15 +1336,6 @@ if (window.__ADBM_LOADED__ !== true) {
           h('button', { className: 'adbm-key', disabled: serial === '', onClick: () => sendKey('HOME') }, L('key.home')),
           h('button', { className: 'adbm-key', disabled: serial === '', onClick: () => sendKey('ENTER') }, L('key.enter')),
           h('button', { className: 'adbm-key', disabled: serial === '', onClick: () => sendKey('DEL') }, L('key.del')),
-        ),
-        h('div', { className: 'adbm-keys' },
-          /* 一个按钮轮着放大：标签写「按下会变成什么」，比并排三个尺寸按钮少两行认知。 */
-          h('button', {
-            className: 'adbm-key',
-            disabled: serial === '',
-            'data-on': zoom > 1 ? '1' : '0',
-            onClick: () => zoomTo(zoom >= 3 ? 1 : zoom + 1),
-          }, zoom >= 3 ? L('act.fit') : (zoom === 2 ? '3×' : '2×')),
         ),
         ops.length === 0 ? null : h('div', { className: 'adbm-log' }, ops.slice(-2).join(' · ')),
         ...marks.map((mark) => h('span', {
@@ -1607,9 +1624,7 @@ if (window.__ADBM_LOADED__ !== true) {
       },
     }
   },
-    })
-  } catch (error) {
-    window.__ADBM_LOADED__ = false
-    throw error
-  }
+  })
+} catch (error) {
+  if (!error?.message?.startsWith('client-modules: duplicate factory registration for "dsh-mobile-use"')) throw error
 }

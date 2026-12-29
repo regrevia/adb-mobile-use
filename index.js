@@ -29,6 +29,7 @@ import { setupMirror, frameSize as jpegSize, fastInput } from './mirror.js?v=268
 let mirrorRef = null
 import { ocrAvailable, ocrImage, stopOcr, toDeviceRects } from './ocr.js?v=119'
 import { diffGrid, gridArt, regionsOf, sampleGrid, trimBars } from './look.js?v=3'
+import { annotate as paintMarks, decodeRgb } from './annotate.js?v=6'
 
 /** Plugin name，与 bundle patch 里的行 id 对应。 */
 export const name = 'adb'
@@ -3819,6 +3820,8 @@ async function screenshot(serial, options) {
     }
   }
   let size = await dimsOf()
+  /* 缩放前的真实像素：ref 框是设备坐标，换算到图上必须按它算，不能拿缩放后的尺寸反推。 */
+  const raw = { w: size.w, h: size.h }
   if (scale > 0 && Math.max(size.w, size.h) > scale) {
     /* macOS 用 sips；Windows / Linux 没有 sips 时退到 ffmpeg，两个都没有就保留原图（只是大一点，不算失败）。 */
     await new Promise((resolve) => execFile('sips', ['-Z', String(scale), path], () => resolve(undefined)))
@@ -3851,6 +3854,7 @@ async function screenshot(serial, options) {
     bytes,
     width: size.w,
     height: size.h,
+    raw,
     ms: Date.now() - started,
   }
 }
@@ -5412,8 +5416,7 @@ export function apply(ctx, config) {
         return { ok: true, action, message: `已打开 ${oneLine(String(args.url), 60)}，前台：${activity || '未知'}`, elapsed_ms: Date.now() - started }
       }
       if (action === 'start') {
-        const component = args.activity ? `${pkg}/${String(args.activity).startsWith('.') ? String(args.activity) : `.${args.activity}`}` : ''
-        const cmd = component ? `am start -n ${component}` : `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`
+        const cmd = launchCommand(pkg, args.activity)
         const r = await adb(['-s', device, 'shell', cmd], { timeout: 20_000 })
         if (!r.ok || /No activities found|Error/i.test(`${r.out}${r.err}`)) throw new Error(`启动失败：${oneLine(r.out || r.err, 240)}`)
         const activity = await settleActivity(device, args.wait_activity, 6000)
@@ -7492,6 +7495,7 @@ ctx.effect(() => ctx.tools.register({
         snapshot_id: { type: 'string', description: '可选：校验快照还是不是那次，对不上直接报错' },
         pad: { type: 'integer', description: 'ref 截图时四周留白像素，默认 8，最多 64' },
         path: { type: 'string', description: '保存路径（绝对路径），不写就放临时目录' },
+        annotate: { type: 'boolean', description: '把界面文本树的 ref 编号画到图上，同一次调用连树一起返回，编号可直接给 adb_tap ref=' },
       },
       additionalProperties: false,
     },
@@ -7503,16 +7507,58 @@ ctx.effect(() => ctx.tools.register({
           bytes: { type: 'integer' },
           width: { type: 'integer' },
           height: { type: 'integer' },
+          drawn: { type: 'integer' },
+          skipped: { type: 'integer' },
+          tree: { type: 'string' },
+          snapshot_id: { type: 'string' },
+          summary: { type: 'string' },
           elapsed_ms: { type: 'integer' },
         },
         required: ['path', 'bytes', 'width', 'height', 'elapsed_ms'],
         additionalProperties: false,
       },
-      render: (_args, value) => textBlock(`截图：${value.path}（${value.width}x${value.height}，${Math.round(value.bytes / 1024)}KB，${value.elapsed_ms}ms）。需要看画面时对路径调用 read_image。`),
+      render: (_args, value) => textBlock(value.tree === undefined
+        ? `截图：${value.path}（${value.width}x${value.height}，${Math.round(value.bytes / 1024)}KB，${value.elapsed_ms}ms）。需要看画面时对路径调用 read_image。`
+        : `标注截图：${value.path}（${value.width}x${value.height}，画了 ${value.drawn} 个 ref${value.skipped > 0 ? `，${value.skipped} 个重叠跳过` : ''}，${value.elapsed_ms}ms）\n${value.summary}\n${value.tree}`),
     },
     execute: async (args) => {
       const device = await serial()
       const began = Date.now()
+      /* 要画 ref 就先走截图：直播帧是缩过的，设备坐标对不上；annotate 也不接受 ref/region 裁切。 */
+      if (args.annotate === true) {
+        const shot = await screenshot(device, { scale: args.scale, path: args.path })
+        const state = await dumpState(device, { ocr: 'off' })
+        /* ref 框是设备像素，图可能被缩过：按缩放前的高度算一个比例，统一乘过去。 */
+        const factor = shot.raw.w > 0 ? shot.width / shot.raw.w : 1
+        const marks = state.refs.map((item) => ({
+          ref: item.ref,
+          box: {
+            x: Math.round(item.node.x1 * factor),
+            y: Math.round(item.node.y1 * factor),
+            w: Math.max(2, Math.round((item.node.x2 - item.node.x1) * factor)),
+            h: Math.max(2, Math.round((item.node.y2 - item.node.y1) * factor)),
+          },
+        }))
+        const rgb = await decodeRgb(shot.path, { width: shot.width, height: shot.height })
+        const painted = paintMarks({ rgb, width: shot.width, height: shot.height, marks })
+        const target = /\.(png|jpg|jpeg)$/i.test(shot.path) ? shot.path.replace(/\.(png|jpg|jpeg)$/i, '-refs.png') : `${shot.path}-refs.png`
+        await writeFile(target, painted.png)
+        /* 没指定路径时原始截图是临时产物：画完就没用了，别在 tmpdir 里留两份。 */
+        if (args.path === undefined && target !== shot.path) await rm(shot.path, { force: true }).catch(() => {})
+        const bytes = await stat(target).then((value) => value.size).catch(() => painted.png.length)
+        return {
+          path: target,
+          bytes,
+          width: painted.width,
+          height: painted.height,
+          drawn: painted.drawn,
+          skipped: painted.skipped,
+          tree: state.tree.lines.join('\n'),
+          snapshot_id: state.snapshotId,
+          summary: `${state.serial} · ${state.activity || '未知页面'} · ${state.tree.kept}/${state.tree.total} 节点 · 编号即 ref，可直接 adb_tap ref=N`,
+          elapsed_ms: Date.now() - began,
+        }
+      }
       /* 侧栏正在直播时，最新一帧就是现在这张屏：0ms，不必再 screencap。 */
       let region = parseRegion(args.region)
       if (args.ref !== undefined) {
@@ -8313,7 +8359,14 @@ ctx.effect(() => ctx.tools.register({
  * 这些都是内部实现，不是插件 API：改名不影响工具契约；往这里加东西也等于放弃「纯函数」承诺，
  * 需要设备的地方（如 resolveSerial）必须显式写清它连 adb。
  */
+function launchCommand(pkg, activity) {
+  if (!activity) return `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${shQuote(pkg)}`
+  const name = String(activity)
+  return `am start -n ${shQuote(pkg + '/' + (name.includes('.') ? name : '.' + name))}`
+}
+
 export const __internals = {
+  launchCommand,
   mirrorStatus: async (serial) => (mirrorRef === null ? null : mirrorRef.status(serial)),
   channelFailure: (serial) => (mirrorRef === null ? null : mirrorRef.channelFailure?.(serial) ?? null),
   leftoverBusySerials,

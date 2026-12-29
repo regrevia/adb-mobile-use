@@ -235,4 +235,24 @@ await it('enum 值都是字符串（Gemini / Vertex 只接受 string enum）', (
 })
 
 console.log(`\n${pass} 项通过\n`)
+
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+const page = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const factories = new Map()
+const window = { __ModuleLoader__: { load({ id, factory }) {
+  if (factories.has(id)) throw new Error('client-modules: duplicate factory registration for "' + id + '"')
+  factories.set(id, factory)
+} } }
+runInNewContext(page, { window })
+runInNewContext(page, { window })
+factories.clear()
+runInNewContext(page, { window })
+assert.equal(typeof factories.get('dsh-mobile-use'), 'function')
+window.__ModuleLoader__.load = () => { throw new Error('registration failed') }
+assert.throws(() => runInNewContext(page, { window }), /registration failed/)
+assert.equal(__internals.launchCommand('org.demo'), "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p 'org.demo'")
+assert.equal(__internals.launchCommand('org.demo', '.Main'), "am start -n 'org.demo/.Main'")
 process.exit(failures.length === 0 ? 0 : 1)
