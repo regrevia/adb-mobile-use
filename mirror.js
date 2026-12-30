@@ -241,14 +241,16 @@ const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff])
 const LIVE_SHOT = '/data/local/tmp/.dsh-mobile-use-live.jpg'
 
 /* 页面代码的版本号：写在 client.rev 里。页面拿 /state 的 build 和自己带的对一下，
-   不一致就自己重载，省掉「改一次客户端就要人按一次刷新」。 */
-const CLIENT_BUILD = (() => {
+   不一致就自己重载，省掉「改一次客户端就要人按一次刷新」。
+   每次问都现读一遍：宿主先起、后换代码时，模块加载期缓存的那个值会让页面
+   一直以为自己是旧代码，重载一次之后照样对不上，只能人去重开这一栏。 */
+function clientBuild() {
   try {
     return String(readFileSync(new URL('./client.rev', import.meta.url), 'utf8')).trim()
   } catch {
     return ''
   }
-})()
+}
 
 /**
  * 一张 PNG 转成 JPEG：/live 走 MJPEG，帧只能是 JPEG。
@@ -2152,7 +2154,7 @@ const avcEndLog = []
       if (path === '/' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
         /* 把宿主当前版本写进页面：长期开着的侧栏页据此发现自己是旧代码，自己刷一次。 */
-        const build = CLIENT_BUILD
+        const build = clientBuild()
         const html = build === '' ? PLAYER_HTML : PLAYER_HTML.replace('<script>', '<script>window.__ADBM_PAGE_BUILD = "' + build + '";')
         return res.end(html)
       }
@@ -2510,7 +2512,7 @@ const avcEndLog = []
         const streamInfo = (streams.get(serial) ?? null)?.info() ?? null
         return json({
           serial,
-          build: CLIENT_BUILD,
+          build: clientBuild(),
           stream: streamInfo,
           /* 低延迟通道状态：ready 就代表注入走 socket 写，不再吃 adb 往返。 */
           fastInput: (() => {

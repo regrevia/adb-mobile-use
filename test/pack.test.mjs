@@ -30,12 +30,12 @@ const manifest = packed.status === 0 ? JSON.parse(packed.stdout)[0] : { files: [
 const files = new Set(manifest.files.map((f) => f.path))
 
 for (const required of ['index.js', 'mirror.js', 'stream.js', 'ocr.js', 'ocr_worker.py',
-  'look.js', 'client.js', 'client.rev', 'page.js', 'scrcpy.js', 'tsmux.js', 'cordis.patch.yml', 'locale/zh.json', 'vendor/u2.jar', 'vendor/scrcpy-server', 'vendor/app-uiautomator.apk']) {
+  'look.js', 'annotate.js', 'client.js', 'client.rev', 'page.js', 'scrcpy.js', 'tsmux.js', 'cordis.patch.yml', 'locale/zh.json', 'vendor/u2.jar', 'vendor/scrcpy-server', 'vendor/app-uiautomator.apk']) {
   check(files.has(required), `包里含 ${required}`)
 }
 
 /* 逐个读包内 js，把 `from './x.js?v=N'` 的裸模块名解析回包内路径，缺一个就是装上去就崩。 */
-const ENTRY = ['index.js', 'mirror.js', 'stream.js', 'ocr.js', 'client.js', 'page.js', 'scrcpy.js', 'tsmux.js']
+const ENTRY = ['index.js', 'mirror.js', 'stream.js', 'ocr.js', 'annotate.js', 'client.js', 'page.js', 'scrcpy.js', 'tsmux.js']
 for (const entry of ENTRY) {
   if (!files.has(entry)) continue
   const text = readFileSync(join(ROOT, entry), 'utf8')

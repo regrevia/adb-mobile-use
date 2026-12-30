@@ -27,15 +27,20 @@ function expect(ok, message) {
 /* 假 ctx：只认 tools.register / effect / logger，其余一律返回可调用的桩。 */
 const stub = () => stub
 const tools = []
+const register = def => { tools.push(def); return () => {} }
+const registry = { register }
 const ctx = new Proxy({}, {
   get: (_target, key) => {
-    if (key === 'tools') return { register: (def) => { tools.push(def); return () => {} } }
+    if (key === 'tools') return registry
     if (key === 'effect') return (fn) => { fn(); return () => {} }
     if (key === 'logger') return () => {}
     return stub
   },
 })
 apply(ctx, {})
+await it('不覆盖宿主共享的工具注册函数', () => {
+  expect(registry.register === register, 'ctx.tools.register 被替换')
+})
 
 /* 宿主注册工具时按 JSON Schema 子集校验：多类型数组、minItems/minimum 这类关键字直接报错，
    整个插件注册失败、工具全不可见。这里照宿主那套子集把每份 schema 走一遍。 */
@@ -235,4 +240,24 @@ await it('enum 值都是字符串（Gemini / Vertex 只接受 string enum）', (
 })
 
 console.log(`\n${pass} 项通过\n`)
+
+import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+const page = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const factories = new Map()
+const window = { __ModuleLoader__: { load({ id, factory }) {
+  if (factories.has(id)) throw new Error('client-modules: duplicate factory registration for "' + id + '"')
+  factories.set(id, factory)
+} } }
+runInNewContext(page, { window })
+runInNewContext(page, { window })
+factories.clear()
+runInNewContext(page, { window })
+assert.equal(typeof factories.get('dsh-mobile-use'), 'function')
+window.__ModuleLoader__.load = () => { throw new Error('registration failed') }
+assert.throws(() => runInNewContext(page, { window }), /registration failed/)
+assert.equal(__internals.launchCommand('org.demo'), "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p 'org.demo'")
+assert.equal(__internals.launchCommand('org.demo', '.Main'), "am start -n 'org.demo/.Main'")
 process.exit(failures.length === 0 ? 0 : 1)
